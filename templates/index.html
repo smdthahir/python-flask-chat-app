@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flask Chat App</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+        .container { border: 1px solid #ccc; padding: 20px; border-radius: 5px; }
+        .hidden { display: none; }
+        #chat-box { height: 300px; overflow-y: scroll; border: 1px solid #eee; padding: 10px; margin-bottom: 10px; }
+        .message { margin-bottom: 5px; }
+        .meta { font-size: 0.8em; color: #888; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Chat App</h1>
+        
+        <div id="auth-section">
+            <h2>Login / Signup</h2>
+            <input type="text" id="username" placeholder="Username">
+            <input type="password" id="password" placeholder="Password">
+            <button onclick="signup()">Signup</button>
+            <button onclick="login()">Login</button>
+            <p id="auth-message"></p>
+        </div>
+
+        <div id="chat-section" class="hidden">
+            <h2>Chat Room</h2>
+            <div id="chat-box"></div>
+            <input type="text" id="message-input" placeholder="Type a message...">
+            <button onclick="sendMessage()">Send</button>
+            <button onclick="logout()">Logout</button>
+        </div>
+    </div>
+
+    <script>
+        let token = localStorage.getItem('token');
+        let currentUser = localStorage.getItem('username');
+
+        if (token) {
+            showChat();
+        }
+
+        async function signup() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const res = await fetch('/signup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await res.json();
+            document.getElementById('auth-message').innerText = data.message || data.error;
+        }
+
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const res = await fetch('/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+            const data = await res.json();
+            if (data.access_token) {
+                token = data.access_token;
+                currentUser = username;
+                localStorage.setItem('token', token);
+                localStorage.setItem('username', username);
+                showChat();
+            } else {
+                document.getElementById('auth-message').innerText = data.error;
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('username');
+            location.reload();
+        }
+
+        function showChat() {
+            document.getElementById('auth-section').classList.add('hidden');
+            document.getElementById('chat-section').classList.remove('hidden');
+            fetchMessages();
+            setInterval(fetchMessages, 2000); 
+        }
+
+        async function sendMessage() {
+            const message = document.getElementById('message-input').value;
+            if (!message) return;
+            
+            await fetch('/chat', {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ message })
+            });
+            document.getElementById('message-input').value = '';
+            fetchMessages();
+        }
+
+        async function fetchMessages() {
+            const res = await fetch('/chat', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (res.status === 401) {
+                logout();
+                return;
+            }
+            const messages = await res.json();
+            const chatBox = document.getElementById('chat-box');
+            chatBox.innerHTML = messages.map(msg => `
+                <div class="message">
+                    <strong>${msg.username}:</strong> ${msg.message}
+                    <span class="meta">(${msg.timestamp})</span>
+                </div>
+            `).join('');
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+    </script>
+</body>
+</html>
